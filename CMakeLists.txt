@@ -10,6 +10,8 @@ find_package(CommonLibSSE CONFIG REQUIRED)
 add_library(${PROJECT_NAME} SHARED
     src/main.cpp
     src/Input/InputHandler.cpp
+    src/Combat/TargetSelector.cpp
+    src/Combat/LauncherDispatcher.cpp
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE include)
