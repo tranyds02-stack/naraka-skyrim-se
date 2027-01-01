@@ -1,10 +1,14 @@
 #include "Input/InputHandler.h"
 
+#include <SKSE/SKSE.h>
+
+#include "Combat/LauncherDispatcher.h"
+
 namespace NarakaLauncher
 {
     namespace
     {
-        // DirectInput scan codes used by Skyrim's keyboard input events.
+        // DirectInput scan codes used by Skyrim keyboard button events.
         constexpr std::uint32_t kLeftShiftScanCode = 0x2A;
         constexpr std::uint32_t kRightShiftScanCode = 0x36;
 
@@ -16,6 +20,32 @@ namespace NarakaLauncher
     {
         static InputHandler singleton;
         return std::addressof(singleton);
+    }
+
+    void InputHandler::QueueLauncherRequest()
+    {
+        // SKSE executes AddTask callbacks on the game thread. Never perform
+        // actor lookup, animation, damage, or Havok work in this input sink.
+        if (const auto* taskInterface = SKSE::GetTaskInterface()) {
+            taskInterface->AddTask([] {
+                LauncherDispatcher::ProcessLauncherRequest();
+            });
+        }
+    }
+
+    void InputHandler::UpdateChordState()
+    {
+        const bool chordHeld =
+            (leftShiftHeld_ || rightShiftHeld_) && rightMouseHeld_;
+
+        // Trigger once when the chord becomes active, regardless of which
+        // button was pressed first. Releasing either side rearms the chord.
+        if (chordHeld && !launcherLatched_) {
+            launcherLatched_ = true;
+            QueueLauncherRequest();
+        } else if (!chordHeld) {
+            launcherLatched_ = false;
+        }
     }
 
     RE::BSEventNotifyControl InputHandler::ProcessEvent(
@@ -38,30 +68,27 @@ namespace NarakaLauncher
 
             const bool isDown = button->IsDown();
             const bool isUp = button->IsUp();
+            if (!isDown && !isUp) {
+                continue;
+            }
+
             const auto device = button->GetDevice();
             const auto idCode = button->GetIDCode();
 
-            if (device == RE::INPUT_DEVICE::kKeyboard &&
-                (idCode == kLeftShiftScanCode || idCode == kRightShiftScanCode)) {
-                if (isDown) {
-                    shiftHeld_ = true;
-                } else if (isUp) {
-                    // Keep Shift active if the other Shift key is still held.
-                    // This basic handler tracks the most recently released key;
-                    // see docs/INPUT.md for the limitation and next step.
-                    shiftHeld_ = false;
+            if (device == RE::INPUT_DEVICE::kKeyboard) {
+                if (idCode == kLeftShiftScanCode) {
+                    leftShiftHeld_ = isDown;
+                    UpdateChordState();
+                } else if (idCode == kRightShiftScanCode) {
+                    rightShiftHeld_ = isDown;
+                    UpdateChordState();
                 }
                 continue;
             }
 
             if (device == RE::INPUT_DEVICE::kMouse && idCode == kRightMouseButton) {
-                if (isDown && shiftHeld_ && !launcherHeld_) {
-                    launcherHeld_ = true;
-                    // TODO v0.2: Dispatch Launcher request to the combat system.
-                    // Do not play animation or apply damage from the input thread.
-                } else if (isUp) {
-                    launcherHeld_ = false;
-                }
+                rightMouseHeld_ = isDown;
+                UpdateChordState();
             }
         }
 

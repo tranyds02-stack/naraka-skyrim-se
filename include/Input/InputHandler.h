@@ -15,7 +15,13 @@ namespace NarakaLauncher
 
     private:
         InputHandler() = default;
-        bool shiftHeld_{ false };
-        bool launcherHeld_{ false };
+
+        void UpdateChordState();
+        void QueueLauncherRequest();
+
+        bool leftShiftHeld_{ false };
+        bool rightShiftHeld_{ false };
+        bool rightMouseHeld_{ false };
+        bool launcherLatched_{ false };
     };
 }
