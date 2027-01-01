@@ -1,7 +1,5 @@
 #include "Combat/TargetSelector.h"
 
-#include <cmath>
-
 namespace NarakaLauncher
 {
     RE::ObjectRefHandle TargetSelector::FindCrosshairTarget(const float a_maxRange)
@@ -13,8 +11,8 @@ namespace NarakaLauncher
         }
 
         const auto targetHandle = crosshair->targetActor;
-        auto* targetRef = targetHandle.get();
-        auto* targetActor = targetRef ? skyrim_cast<RE::Actor*>(targetRef) : nullptr;
+        const auto targetRef = targetHandle.get();
+        auto* targetActor = targetRef ? skyrim_cast<RE::Actor*>(targetRef.get()) : nullptr;
         if (!targetActor || targetActor == player) {
             return {};
         }
