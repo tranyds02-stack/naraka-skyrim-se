@@ -1,5 +1,9 @@
 #include "Input/InputHandler.h"
 
+#include <SKSE/SKSE.h>
+
+#include "Combat/LauncherDispatcher.h"
+
 namespace NarakaLauncher
 {
     namespace
@@ -18,12 +22,18 @@ namespace NarakaLauncher
         return std::addressof(singleton);
     }
 
-    void InputHandler::QueueLauncherRequest() noexcept
+    void InputHandler::QueueLauncherRequest()
     {
-        launcherRequestPending_.store(true, std::memory_order_release);
+        // SKSE executes AddTask callbacks on the game thread. Never perform
+        // actor lookup, animation, damage, or Havok work in this input sink.
+        if (const auto* taskInterface = SKSE::GetTaskInterface()) {
+            taskInterface->AddTask([] {
+                LauncherDispatcher::ProcessLauncherRequest();
+            });
+        }
     }
 
-    void InputHandler::UpdateChordState() noexcept
+    void InputHandler::UpdateChordState()
     {
         const bool chordHeld =
             (leftShiftHeld_ || rightShiftHeld_) && rightMouseHeld_;
@@ -36,11 +46,6 @@ namespace NarakaLauncher
         } else if (!chordHeld) {
             launcherLatched_ = false;
         }
-    }
-
-    bool InputHandler::ConsumeLauncherRequest() noexcept
-    {
-        return launcherRequestPending_.exchange(false, std::memory_order_acq_rel);
     }
 
     RE::BSEventNotifyControl InputHandler::ProcessEvent(
@@ -72,18 +77,10 @@ namespace NarakaLauncher
 
             if (device == RE::INPUT_DEVICE::kKeyboard) {
                 if (idCode == kLeftShiftScanCode) {
-                    if (isDown) {
-                        leftShiftHeld_ = true;
-                    } else {
-                        leftShiftHeld_ = false;
-                    }
+                    leftShiftHeld_ = isDown;
                     UpdateChordState();
                 } else if (idCode == kRightShiftScanCode) {
-                    if (isDown) {
-                        rightShiftHeld_ = true;
-                    } else {
-                        rightShiftHeld_ = false;
-                    }
+                    rightShiftHeld_ = isDown;
                     UpdateChordState();
                 }
                 continue;
